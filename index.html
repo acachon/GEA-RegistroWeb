@@ -1049,7 +1049,7 @@ details.desp.fija>summary::after{display:none}
   // Fichero central: dirección del servicio, clave y lo ya enviado (para no reenviar ni duplicar)
   const KEY_SYNC_URL='gea_sync_url', KEY_SYNC_CLAVE='gea_sync_clave', KEY_SYNC='gea_sync', KEY_SYNC_CLAVE_LEC='gea_sync_clave_lec';
   // Servicio de la Hoja «GEA - Registro central» (sin la clave no admite datos)
-  const SYNC_URL_SERIE='https://script.google.com/macros/s/AKfycbxQAaU7u7FpRTmCC81dQ8Un6UoWvh1o9x_qtkixPX6o35IMhniYSnMiPZEbFGGMccbOPw/exec';
+  const SYNC_URL_SERIE='https://script.google.com/macros/s/AKfycbwyxG9hLAvFaBGn_bjbZK-2vN-N8m_93iphLB91ertYT56SY0TQI_wEXtFVBdE4BP8o4Q/exec';
   // Clave de serie: vacía en la web pública (llega con el enlace de configuración); la App la lleva incluida
   const SYNC_CLAVE_SERIE='';
   const sync={url:store.get(KEY_SYNC_URL,'')||SYNC_URL_SERIE,clave:store.get(KEY_SYNC_CLAVE,'')||SYNC_CLAVE_SERIE,claveLec:store.get(KEY_SYNC_CLAVE_LEC,''),hecho:Object.assign({act:{},inc:{},pts:{},adj:{}},store.get(KEY_SYNC,{}))};
