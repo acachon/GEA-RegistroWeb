@@ -2432,16 +2432,22 @@ details.desp.fija>summary::after{display:none}
       ['Producto','',0.00030,-0.00035,.74,[],true],
       ['Otros','Revisar el vallado de la parcela norte.',-0.00028,-0.00058,.84,[],false],
       ['Riego','',0.00055,0.00030,.93,[],false],
-      // Tres con varios adjuntos de cada clase (2 fotos, 2 vídeos y 2 audios), para probar cómo se ven en el Panel de gestión
-      ['Riego','Varias fugas en el cabezal de riego: dejo fotos, vídeos y notas de voz.',-0.00035,0.00042,.25,['foto','foto','video','video','audio','audio'],false],
-      ['Olivo','Rama grande partida en la parcela sur, cerca del camino de servicio.',0.00038,-0.00022,.55,['foto','video','audio','foto','video','audio'],true],
+      // Tres con varios adjuntos de cada clase (2 fotos, 2 vídeos y 2 audios), para probar cómo se ven en el Panel de gestión.
+      // Las dos primeras traen además un historial de seguimiento con comentarios de varios días (hace 2 días, ayer y hoy)
+      ['Riego','Varias fugas en el cabezal de riego: dejo fotos, vídeos y notas de voz.',-0.00035,0.00042,.25,['foto','foto','video','video','audio','audio'],false,'Pendiente',
+        [[2,'Ángel','Avisado el fontanero; viene en un par de días.'],[1,'Isabel','El fontanero pide la referencia de los goteros del cabezal.'],[0,'Ángel','Cambiados los goteros. Falta revisar la presión de la línea 4.']]],
+      ['Olivo','Rama grande partida en la parcela sur, cerca del camino de servicio.',0.00038,-0.00022,.55,['foto','video','audio','foto','video','audio'],true,'Resuelta',
+        [[1,'Isabel','Señalizada la rama para que nadie pase por debajo.'],[0,'Ángel','Marcada como resuelta. Retirada con la motosierra y el camino limpio.']]],
       ['Vehículo/Herramienta','El tractor pierde aceite por el lado izquierdo; grabo cómo suena el motor.',0.00012,0.00048,.88,['audio','audio','video','video','foto','foto'],false]];
     const span=pasos.length*dur*60000, t0=ahora-span, video=await videoEj();
     let n=0;
-    for(const [tipo,comentario,dLa,dLo,f,adjs,delOtro] of DEF){
+    // Fecha de hace n días en el formato del seguimiento del Panel (DD/MM/AAAA)
+    const diaSeg=n=>{const d=new Date();d.setDate(d.getDate()-n);return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`};
+    for(const [tipo,comentario,dLa,dLo,f,adjs,delOtro,estadoSeg,seg] of DEF){
       const d=new Date(t0+span*f);
       const x={id:nuevoId(),nombre:delOtro?otro:cfg.nombre,tipo,comentario,fechaHora:fechaHora(d),iso:d.toISOString(),
         lat:FINCA.lat+dLa,lon:FINCA.lon+dLo,precision:5+Math.round(Math.random()*7),adjuntos:[],prueba:true};
+      if(seg){x.estadoSeg=estadoSeg;x.seguimiento=seg.map(([n,u,t])=>`[${diaSeg(n)}] [${u}] ${t}`).join('\n')}
       const pref=`incidencia_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
       for(const t of adjs){
         const k=x.adjuntos.filter(a=>a.tipo===t).length; // 2.ª foto, 2.º audio… (tono y título distintos)
@@ -2997,7 +3003,9 @@ details.desp.fija>summary::after{display:none}
     'Duración':t.n.min,'Min pausada':esP?t.n.min:t.n.pausa,'Min activa':esP?0:t.n.min===''?'':Math.max(0,t.n.min-t.n.pausa),'Pausas':textoPausas(r),'Distancia (km)':t.n.km,'Área (ha)':t.n.ha,'Velocidad (km/h)':t.n.vel,'Puntos GPS':t.n.pts})};
   const filaIncidencia=x=>{const c={foto:0,video:0,audio:0};(x.adjuntos||[]).forEach(a=>c[a.tipo]++);
     return Object.assign(comun(x),{Tipo:x.tipo,Comentario:x.comentario||'',Fotos:c.foto,'Vídeos':c.video,Audios:c.audio,
-      'Archivos adjuntos':(x.adjuntos||[]).map(a=>nombreAdjunto(x,a)).join('\n'),'Enlaces adjuntos':(x.adjuntos||[]).map(a=>sync.hecho.adj[a.id]||'').filter(Boolean).join('\n')})};
+      'Archivos adjuntos':(x.adjuntos||[]).map(a=>nombreAdjunto(x,a)).join('\n'),'Enlaces adjuntos':(x.adjuntos||[]).map(a=>sync.hecho.adj[a.id]||'').filter(Boolean).join('\n')},
+      // Solo los datos de prueba traen seguimiento (Estado y Nota supervisor son del Panel de gestión; el servicio no los pisa en filas ya enviadas)
+      x.seguimiento?{Estado:x.estadoSeg||'Pendiente','Nota supervisor':x.seguimiento}:{})};
   const filaPunto=p=>{const d=new Date(p.iso);return {ID:p.id,'ID actividad':p.registroId,Empleado:p.nombre,Actividad:p.actividad,Fecha:diaKey(d),Hora:hhmm(d),
     Latitud:+p.lat.toFixed(6),Longitud:+p.lon.toFixed(6),'Precisión (m)':p.precision!=null?Math.round(p.precision):'','Fecha y hora ISO':p.iso,'Datos de prueba':p.prueba?'Sí':'No'}};
   // Nombre del adjunto en la carpeta Incidencias: fecha_hora_empleado_tipoIncidencia_tipoAdjunto (con número si hay varios del mismo tipo)
