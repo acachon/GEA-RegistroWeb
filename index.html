@@ -2372,7 +2372,8 @@ details.desp.fija>summary::after{display:none}
     }catch(e){ok(null)}
   });
   // Borra todo lo de hoy (actividades, puntos GPS, incidencias y sus archivos; también los datos de prueba de otros días) y carga solo
-  // los datos de prueba: una jornada con 5 actividades y sus puntos GPS, y 7 incidencias (con vídeo, foto, audio, texto, o vacías).
+  // los datos de prueba: una jornada con 5 actividades y sus puntos GPS, y 10 incidencias (con vídeo, foto, audio, texto, o vacías;
+  // tres de ellas con 2 fotos, 2 vídeos y 2 audios cada una).
   async function cargarPrueba(){
     const pasos=[INICIO,'Poda','Riego','Recolección','Otros'];
     // 90 min por actividad; si es de madrugada se acortan para que todo caiga en el día de hoy
@@ -2430,7 +2431,11 @@ details.desp.fija>summary::after{display:none}
       ['Acceso/Nave','Puerta de la nave sin cerrar bien: foto, vídeo y audio.',-0.00052,0.00018,.60,['foto','video','audio'],true],
       ['Producto','',0.00030,-0.00035,.74,[],true],
       ['Otros','Revisar el vallado de la parcela norte.',-0.00028,-0.00058,.84,[],false],
-      ['Riego','',0.00055,0.00030,.93,[],false]];
+      ['Riego','',0.00055,0.00030,.93,[],false],
+      // Tres con varios adjuntos de cada clase (2 fotos, 2 vídeos y 2 audios), para probar cómo se ven en el Panel de gestión
+      ['Riego','Varias fugas en el cabezal de riego: dejo fotos, vídeos y notas de voz.',-0.00035,0.00042,.25,['foto','foto','video','video','audio','audio'],false],
+      ['Olivo','Rama grande partida en la parcela sur, cerca del camino de servicio.',0.00038,-0.00022,.55,['foto','video','audio','foto','video','audio'],true],
+      ['Vehículo/Herramienta','El tractor pierde aceite por el lado izquierdo; grabo cómo suena el motor.',0.00012,0.00048,.88,['audio','audio','video','video','foto','foto'],false]];
     const span=pasos.length*dur*60000, t0=ahora-span, video=await videoEj();
     let n=0;
     for(const [tipo,comentario,dLa,dLo,f,adjs,delOtro] of DEF){
@@ -2439,7 +2444,8 @@ details.desp.fija>summary::after{display:none}
         lat:FINCA.lat+dLa,lon:FINCA.lon+dLo,precision:5+Math.round(Math.random()*7),adjuntos:[],prueba:true};
       const pref=`incidencia_${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
       for(const t of adjs){
-        const blob=t==='foto'?await foto(`Foto de prueba · ${tipo}`):t==='audio'?wav(3,440+60*n):video;
+        const k=x.adjuntos.filter(a=>a.tipo===t).length; // 2.ª foto, 2.º audio… (tono y título distintos)
+        const blob=t==='foto'?await foto(`Foto de prueba${k?' '+(k+1):''} · ${tipo}`):t==='audio'?wav(3,440+60*n+120*k):video;
         if(!blob)continue; // el navegador no pudo generarlo (p. ej. vídeo sin MediaRecorder)
         const id=nuevoId();await media.guardar(id,blob);
         const mime=blob.type||(t==='foto'?'image/jpeg':t==='audio'?'audio/wav':'video/webm');
