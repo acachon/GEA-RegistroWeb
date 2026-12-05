@@ -414,6 +414,15 @@ details.desp>summary .diasel{margin-left:auto;font:800 .9rem var(--display);colo
 .usupanel label:hover{background:var(--olive-soft)}
 .usupanel input{width:20px;height:20px;margin:0;accent-color:var(--olive);flex:none}
 .usupanel .sep{height:1px;margin:4px 6px;background:var(--line)}
+.usupanel{min-width:min(270px,86vw);max-height:min(65vh,520px);overflow-y:auto;overscroll-behavior:contain}
+.usupanel details+details{border-top:1px solid var(--line)}
+.usupanel summary{display:flex;align-items:center;gap:8px;padding:11px 8px;border-radius:8px;font:800 .95rem var(--display);cursor:pointer;list-style:none}
+.usupanel summary::-webkit-details-marker{display:none}
+.usupanel summary::after{content:'';flex:none;width:7px;height:7px;margin:0 4px 0 0;border-right:2.5px solid var(--olive);border-bottom:2.5px solid var(--olive);transform:rotate(45deg) translateY(-2px)}
+.usupanel details[open]>summary::after{transform:rotate(-135deg)}
+.usupanel summary small{margin-left:auto;font:700 .8rem var(--display);color:var(--olive);text-align:right}
+.usupanel details label{padding-left:16px}
+.usupanel .quitar{display:block;width:100%;margin:6px 0 2px}
 .lfil{flex-wrap:wrap;row-gap:6px} /* en pantallas muy estrechas las herramientas bajan a otra línea en vez de cortarse */
 details.desp.fija>summary{cursor:default}
 details.desp.fija>summary::after{display:none}
@@ -799,7 +808,7 @@ details.desp.fija>summary::after{display:none}
         ${fija?`<p class="hint" id="mapaNota${s}" hidden></p><p class="status" id="statusList${s}" role="status" aria-live="polite"></p>`
         :`<div class="infobox" id="infoList${s}" hidden><p class="hint" id="mapaNota${s}" hidden></p><p class="status" id="statusList${s}" role="status" aria-live="polite"></p><p class="hint infovacio">Sin novedades por ahora.</p></div>`}
         <div class="sub">
-          <div class="sechead">${fija?`<div class="usu"><button type="button" class="mini usubtn" id="btnUsu${s}" aria-haspopup="true" aria-expanded="false" aria-controls="usuPanel${s}">Todos</button><div class="usupanel" id="usuPanel${s}" role="group" aria-label="Empleados" hidden></div></div>`:`<h3 id="tituloDia${s}">Hoy</h3>`}
+          <div class="sechead">${fija?`<div class="usu"><button type="button" class="mini usubtn" id="btnUsu${s}" aria-haspopup="true" aria-expanded="false" aria-controls="usuPanel${s}">Filtros</button><div class="usupanel" id="usuPanel${s}" role="group" aria-label="Filtros" hidden></div></div>`:`<h3 id="tituloDia${s}">Hoy</h3>`}
             <div class="calbtns"><button type="button" class="mini calbtn" id="btnCal${s}" aria-expanded="false" aria-controls="calBox${s}">${ico('cal',16)}Calendario</button></div></div>
           <div class="calbox" id="calBox${s}" hidden>
             <div class="calhead"><button type="button" class="calnav" id="mesAnt${s}" aria-label="Mes anterior">‹</button><h2 id="mesLbl${s}" aria-live="polite"></h2><button type="button" class="calnav" id="mesSig${s}" aria-label="Mes siguiente">›</button></div>
@@ -1677,6 +1686,7 @@ details.desp.fija>summary::after{display:none}
   function verEnMapa(x){
     if(!sync.claveLec){window.open(urlMapa(x),'_blank');return} // sin pestaña Supervisor, se abre Google Maps
     if(esInc(x)){supFiltro.inc=true;$('filtroIncH').setAttribute('aria-pressed',true)}else{supFiltro.act=true;$('filtroActH').setAttribute('aria-pressed',true)}
+    if(!pasaFiltros(x)){supSel.emp=supSel.lab=supSel.inc=null;etiquetaFiltros()} // que ningún filtro lo oculte
     const d=diaDe(x);LA.dias=d===hoyKey()?new Set():new Set([d]); // el día del registro (hoy es el que se ve por defecto)
     LA.irAlMapa(x);focoSup=x;
     abrir('reg');
@@ -1700,7 +1710,9 @@ details.desp.fija>summary::after{display:none}
   // de la actividad, o clip con adjuntos y texto y enlace a Google Maps en las incidencias. Lo desplegado va debajo de la fila.
   const nombreYo=n=>n===cfg.nombre?`${n} (yo)`:n; // el empleado configurado en este móvil lleva «(yo)»
   const supAbiertas=new Set(), supFiltro={act:true,inc:true}; // qué tipos se muestran en el listado y el mapa (multiselección)
-  let supEmp=null; // empleados mostrados: null = todos, o un conjunto de nombres (multiselección)
+  const supSel={emp:null,lab:null,inc:null}; // filtros: operario, tipo de labor y de incidencia; null = todos, o un conjunto (multiselección)
+  const pasaSup=(k,v)=>!supSel[k]||supSel[k].has(v);
+  const pasaFiltros=x=>pasaSup('emp',x.nombre)&&(esInc(x)?pasaSup('inc',x.tipo):pasaSup('lab',x.actividad));
   function filaSup(x,{sel,num,alternar,repintar}){
     const inc=esInc(x), li=el('li'), lab=el('label',sel?'sel':''), cb=el('input'), nombre=inc?x.tipo:(x.actividad||x.nombre);
     cb.type='checkbox';cb.checked=sel;cb.setAttribute('aria-label',`Seleccionar ${nombre}`);
@@ -1729,7 +1741,7 @@ details.desp.fija>summary::after{display:none}
     return li;
   }
   const LA=crearListado({sfx:'H',panel:'panelReg',singular:'registro',unidad:'registro',plural:'registros',masc:true,conVista:true,compacta:true,fila:filaSup,
-    datos:()=>[...(supFiltro.act?registros:[]),...(supFiltro.inc?incidencias:[])].filter(x=>!supEmp||supEmp.has(x.nombre)).sort(porHora), clave:claveSup,
+    datos:()=>[...(supFiltro.act?registros:[]),...(supFiltro.inc?incidencias:[])].filter(pasaFiltros).sort(porHora), clave:claveSup,
     orden:()=>[...Object.keys(ICONOS),...actividades(),...ordenTiposInc().map(t=>'⚠ '+t)], esteTipo:'este tipo',
     vacioHoy:'Hoy aún no hay actividades ni incidencias.', textoNinguna:'Marca al menos un registro.',
     pin:(x,t)=>esInc(x)?crearPinInc(t,colorInc(x.tipo)):crearPin(iconoDe(x),t),
@@ -1809,36 +1821,69 @@ details.desp.fija>summary::after{display:none}
         guardarRegistros();guardarPuntos();bi.deshacer();
       },alFinal:bi.alFinal};
     },
-    trasBorrar(){pintarTodo();actualizarSeguimiento();pintarIncidencias()}
+    trasBorrar(){etiquetaFiltros();pintarTodo();actualizarSeguimiento();pintarIncidencias()}
   });
-  // Menú desplegable de empleados (uno, varios o todos). Los nombres salen de los registros e incidencias que hay; al cambiar
-  // la selección quedan marcados los registros que se muestran, como con el filtro de tipos.
-  const empleadosSup=()=>[...new Set([...registros,...incidencias].map(x=>x.nombre).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
-  function etiquetaUsu(){
-    const todos=empleadosSup();
-    $('btnUsuH').textContent=!supEmp||todos.every(n=>supEmp.has(n))?'Todos':supEmp.size===1?nombreYo([...supEmp][0]):`${supEmp.size} empleados`;
+  // Menú desplegable «Filtros»: operario, tipo de labor y tipo de incidencia, cada uno con selección múltiple. Los valores salen
+  // de los registros e incidencias que hay. «Todos» = sin filtrar; al marcar valores se muestran solo esos. El tipo de labor solo
+  // filtra las actividades y el tipo de incidencia solo las incidencias. Al cambiar quedan marcados los registros que se muestran.
+  const unicos=l=>[...new Set(l.filter(Boolean))];
+  const posEn=(l,v)=>{const i=l.indexOf(v);return i<0?l.length:i};
+  const GRUPOS_SUP=[
+    {k:'emp',titulo:'Operario',txt:n=>nombreYo(n),
+      valores:()=>unicos([...registros,...incidencias].map(x=>x.nombre)).sort((a,b)=>a.localeCompare(b,'es'))},
+    {k:'lab',titulo:'Tipo de labor',txt:n=>n,chip:'act',
+      valores:()=>{const o=[...Object.keys(ICONOS),...actividades()];return unicos(registros.map(x=>x.actividad)).sort((a,b)=>posEn(o,a)-posEn(o,b)||a.localeCompare(b,'es'))}},
+    {k:'inc',titulo:'Tipo de incidencia',txt:n=>n,chip:'inc',
+      valores:()=>{const o=ordenTiposInc();return unicos(incidencias.map(x=>x.tipo)).sort((a,b)=>posEn(o,a)-posEn(o,b))}}
+  ];
+  const abiertosSup=new Set(); // grupos desplegados dentro del menú
+  // Descarta lo elegido que ya no existe (registros borrados o datos cambiados) y actualiza el texto del botón
+  function etiquetaFiltros(){
+    let n=0;
+    GRUPOS_SUP.forEach(g=>{
+      if(!supSel[g.k])return;
+      const hay=g.valores(), s=new Set([...supSel[g.k]].filter(v=>hay.includes(v)));
+      supSel[g.k]=s.size?s:null;n+=s.size;
+    });
+    $('btnUsuH').textContent=n?`Filtros (${n})`:'Filtros';
   }
-  function pintarUsuarios(){
-    const todos=empleadosSup(), cur=supEmp||new Set(todos), p=$('usuPanel'+'H');p.textContent='';
-    const fila=(txt,marcado,fn)=>{
-      const l=el('label'), cb=el('input');cb.type='checkbox';cb.checked=marcado;cb.addEventListener('change',fn);
-      l.append(cb,el('span',null,txt));p.appendChild(l);
-    };
-    const cambio=()=>{etiquetaUsu();LA.marcarDias();LA.pintar();pintarUsuarios()};
-    fila('Todos',!supEmp,()=>{supEmp=null;cambio()});
-    p.appendChild(el('div','sep'));
-    todos.forEach(n=>fila(nombreYo(n),cur.has(n),()=>{
-      const s=new Set(cur);s.has(n)?s.delete(n):s.add(n);
-      if(!s.size){pintarUsuarios();return} // siempre queda al menos un empleado
-      supEmp=s.size===todos.length?null:s;cambio();
-    }));
+  function pintarFiltros(){
+    const p=$('usuPanelH'), alto=p.scrollTop;p.textContent='';
+    const cambio=()=>{etiquetaFiltros();LA.marcarDias();LA.pintar();pintarFiltros()};
+    GRUPOS_SUP.forEach(g=>{
+      const valores=g.valores(), sel=supSel[g.k], d=el('details'), s=el('summary',null,g.titulo);
+      d.open=abiertosSup.has(g.k);
+      d.addEventListener('toggle',()=>{d.open?abiertosSup.add(g.k):abiertosSup.delete(g.k)});
+      s.appendChild(el('small',null,!sel?'Todos':sel.size===1?g.txt([...sel][0]):`${sel.size} elegidos`));
+      d.appendChild(s);
+      const fila=(txt,marcado,fn)=>{
+        const l=el('label'), cb=el('input');cb.type='checkbox';cb.checked=marcado;cb.addEventListener('change',fn);
+        l.append(cb,el('span',null,txt));d.appendChild(l);
+      };
+      fila('Todos',!sel,()=>{supSel[g.k]=null;cambio()});
+      valores.forEach(v=>fila(g.txt(v),!!sel&&sel.has(v),()=>{
+        const n=new Set(supSel[g.k]||[]);n.has(v)?n.delete(v):n.add(v);
+        supSel[g.k]=n.size?n:null;
+        // Elegir un tipo de un grupo oculto con su botón (Actividades o Incidencias) lo vuelve a mostrar
+        if(g.chip&&n.has(v)&&!supFiltro[g.chip]){supFiltro[g.chip]=true;$(g.chip==='act'?'filtroActH':'filtroIncH').setAttribute('aria-pressed',true)}
+        cambio();
+      }));
+      p.appendChild(d);
+    });
+    if(GRUPOS_SUP.some(g=>supSel[g.k])){
+      const b=boton('mini quitar','Quitar filtros');
+      b.addEventListener('click',e=>{e.stopPropagation();GRUPOS_SUP.forEach(g=>supSel[g.k]=null);cambio()});
+      p.appendChild(b);
+    }
+    p.scrollTop=alto;
   }
   $('btnUsuH').addEventListener('click',e=>{
     e.stopPropagation();const abre=$('usuPanelH').hidden;
     $('usuPanelH').hidden=!abre;$('btnUsuH').setAttribute('aria-expanded',abre);
-    if(abre)pintarUsuarios();
+    if(abre)pintarFiltros();
   });
-  document.addEventListener('click',e=>{if(!$('usuPanelH').hidden&&!e.target.closest('.usu')){$('usuPanelH').hidden=true;$('btnUsuH').setAttribute('aria-expanded',false)}});
+  // El menú se repinta al marcar: composedPath conserva el origen del toque aunque la casilla ya no esté en la página
+  document.addEventListener('click',e=>{if(!$('usuPanelH').hidden&&!e.composedPath().some(n=>n.classList&&n.classList.contains('usu'))){$('usuPanelH').hidden=true;$('btnUsuH').setAttribute('aria-expanded',false)}});
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('usuPanelH').hidden){$('usuPanelH').hidden=true;$('btnUsuH').setAttribute('aria-expanded',false)}});
   // El listado del Supervisor no se pliega: el título no responde al toque ni al teclado
   $('detListH').querySelector('summary').addEventListener('click',e=>e.preventDefault());
@@ -2462,7 +2507,7 @@ details.desp.fija>summary::after{display:none}
     incidencias.sort(porHora);
     guardarIncidencias();guardarRegistros();
     // 4) Todas las pestañas con los datos nuevos: Registro, Incidencia y Supervisor
-    supEmp=null; // el Supervisor muestra a todos los empleados
+    supSel.emp=supSel.lab=supSel.inc=null;etiquetaFiltros(); // el Supervisor vuelve a mostrarlo todo
     LI.dias=new Set();LI.marcarDias();LA.dias=new Set();LA.marcarDias();LA.cal.irA(new Date());
     sigInc='';incSelFilas=new Set();incAbiertas=new Set();
     pintarTodo();pintarIncidencias();actualizarSeguimiento();pintarJornada();pintarNuevaInc();
