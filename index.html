@@ -1071,6 +1071,9 @@ details.desp.fija>summary::after{display:none}
     if(q.get('clavelectura')){sync.claveLec=q.get('clavelectura');store.set(KEY_SYNC_CLAVE_LEC,sync.claveLec)}
     if(q.get('nombre')){cfg.nombre=q.get('nombre').trim().slice(0,60);store.set(KEY_NOM,cfg.nombre)}
     if(['servicio','clave','clavelectura','nombre'].some(k=>q.has(k)))history.replaceState(null,'',location.pathname+location.hash)}catch(e){}})();
+  // Direcciones retiradas del servicio (ya no existen): si el móvil guardó o recibe una, se olvida y vale la de serie
+  const SYNC_RETIRADAS=['AKfycbxQAaU7u7FpRTmCC81dQ8Un6UoWvh1o9x_qtkixPX6o35IMhniYSnMiPZEbFGGMccbOPw'];
+  if(SYNC_RETIRADAS.some(id=>sync.url.includes('/'+id+'/'))){sync.url=SYNC_URL_SERIE;store.set(KEY_SYNC_URL,'')}
   // Toma de puntos GPS: cada cuántos segundos (Configuración). El margen evita perder una toma por unos segundos de retraso.
   const KEY_GPS_INT='gea_gps_intervalo', INTERVALOS=[30,60,120,300];
   let intervaloSeg=INTERVALOS.includes(store.get(KEY_GPS_INT,60))?store.get(KEY_GPS_INT,60):60;
