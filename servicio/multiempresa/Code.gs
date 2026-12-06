@@ -308,6 +308,7 @@ function gestionarUsuarios(libro, A, d) {
       if (R.col.nota >= 0) fila[R.col.nota] = String(d.nota || '').slice(0, 200);
       const ancho = R.hoja.getLastColumn(), completa = Array.from({length: ancho}, (_, i) => fila[i] === undefined ? '' : fila[i]);
       R.hoja.appendRow(completa);
+      if (R.col.alta >= 0) R.hoja.getRange(R.hoja.getLastRow(), R.col.alta + 1).setNumberFormat('dd/mm/yyyy');
       auditar(libro, A, 'usuarios.alta', 'ok', id + ' ' + nombre + ' (' + rol + ')');
       return {ok: true, usuario: {id: id, nombre: nombre, rol: rol, estado: 'activo'}, token: token};
     }
