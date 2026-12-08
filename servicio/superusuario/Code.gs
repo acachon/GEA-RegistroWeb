@@ -142,7 +142,7 @@ function verEmpresa(id) {
   }
   registrar(cuenta, E.id, 'ver', 'personal y auditoría');
   return {id: E.id, nombre: E.nombre, estado: E.estado,
-    usuarios: U.lista.map(x => ({id: x.id, nombre: x.nombre, rol: x.rol, estado: x.estado, alta: texto(x.alta), ultimoUso: texto(x.uso)})),
+    usuarios: U.lista.map(x => ({id: x.id, nombre: x.nombre, rol: x.rol, estado: x.estado, alta: texto(x.alta), ultimoUso: texto(x.uso), nota: x.nota})),
     auditoria: aud};
 }
 
@@ -248,6 +248,202 @@ function nuevaEmpresa(d) {
   } finally { cerrojo.releaseLock(); }
 }
 
+// ---------- Instancia de demostración ----------
+// Siempre la misma empresa (TenantId «demo»), con tres personas fijas (Operario 1 / Supervisor 1 / Administrador 1) y un
+// código corto de cada una, pensado para escribirlo a mano en una demo en vivo en vez de escanear un QR cada vez:
+// a partir de un PIN de 4 cifras (p. ej. 1234) los códigos son O1234 / S1234 / A1234. Por ser cortos y fijos, SOLO valen
+// para esta instancia de demostración: una empresa real (en «Nueva empresa», arriba) sigue usando tokens largos y aleatorios.
+const DEMO_TENANT = 'demo';
+const DEMO_NOMBRE = 'Demo GEA';
+const PIN_OK = /^\d{4}$/;
+const DEMO_PERSONAS = [{nombre: 'Operario 1', rol: 'operario', prefijo: 'O'}, {nombre: 'Supervisor 1', rol: 'supervisor', prefijo: 'S'},
+  {nombre: 'Administrador 1', rol: 'administrador', prefijo: 'A'}];
+
+// Crea la instancia demo si no existe todavía (empresa + Hoja, igual que «Nueva empresa») y, tanto si es nueva como si ya
+// existía, pone los códigos de sus tres personas a partir del PIN y recarga los datos de prueba desde cero. Se puede llamar
+// otra vez más adelante (p. ej. con otro PIN) sin duplicar nada: actualiza a las mismas tres personas.
+function crearDemo(pin) {
+  const cuenta = exigir();
+  pin = String(pin || '').trim();
+  if (!PIN_OK.test(pin)) throw new Error('El PIN debe tener exactamente 4 cifras (por ejemplo 1234)');
+  const plantilla = propiedad('plantilla'), clientes = propiedad('clientes'); propiedad('servicio'); propiedad('web');
+  const cerrojo = LockService.getScriptLock(); cerrojo.waitLock(30000);
+  try {
+    const T = leerEmpresas();
+    let E = T.lista.filter(x => x.id === DEMO_TENANT)[0], libro;
+    if (!E) {
+      // Carpeta en «GEA - Clientes», copia de la plantilla y carpeta de adjuntos — igual que nuevaEmpresa()
+      const carpeta = DriveApp.getFolderById(clientes).createFolder(DEMO_NOMBRE + ' (' + DEMO_TENANT + ')');
+      const archivo = DriveApp.getFileById(plantilla).makeCopy('GEA - Registro central · ' + DEMO_NOMBRE, carpeta);
+      const incid = carpeta.createFolder('Incidencias');
+      libro = SpreadsheetApp.openById(archivo.getId());
+      HOJAS_DATOS.forEach(n => { if (!libro.getSheetByName(n)) throw new Error('La plantilla no tiene la pestaña «' + n + '»'); });
+      [libro.getSheetByName(PESTANA_USUARIOS) || crearPestana(libro, PESTANA_USUARIOS, CAB_USUARIOS),
+        libro.getSheetByName(PESTANA_AUDITORIA) || crearPestana(libro, PESTANA_AUDITORIA, CAB_AUDITORIA)]
+        .concat(HOJAS_DATOS.map(n => libro.getSheetByName(n)))
+        .forEach(h => { if (h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, Math.max(h.getLastColumn(), 1)).clearContent(); });
+      const fila = new Array(T.cab.length).fill('');
+      const pon = (k, v) => { if (T.col[k] >= 0) fila[T.col[k]] = v; };
+      pon('id', DEMO_TENANT); pon('nombre', DEMO_NOMBRE); pon('hoja', archivo.getId()); pon('carpeta', incid.getId());
+      pon('estado', 'prueba'); pon('plan', 'Demo'); pon('alta', new Date());
+      T.hoja.appendRow(fila);
+      if (T.col.alta >= 0) T.hoja.getRange(T.hoja.getLastRow(), T.col.alta + 1).setNumberFormat('dd/mm/yyyy');
+      E = {id: DEMO_TENANT, nombre: DEMO_NOMBRE, hoja: archivo.getId(), carpeta: incid.getId(), estado: 'prueba'};
+      registrar(cuenta, DEMO_TENANT, 'demo.crear', 'instancia demo creada');
+    } else {
+      if (!E.hoja) throw new Error('La instancia demo no tiene Hoja');
+      libro = SpreadsheetApp.openById(E.hoja);
+    }
+    // Las tres personas fijas: se crean si faltan, o se les pone el código nuevo si ya existían
+    const R = leerUsuarios(libro);
+    const codigos = DEMO_PERSONAS.map(p => {
+      const token = p.prefijo + pin, nota = 'Código de acceso: ' + token;
+      const existente = R.lista.filter(x => x.nombre === p.nombre && x.rol === p.rol)[0];
+      if (existente) {
+        R.hoja.getRange(existente.fila, R.col.huella + 1).setValue(huella(token));
+        R.hoja.getRange(existente.fila, R.col.estado + 1).setValue('activo');
+        if (R.col.nota >= 0) R.hoja.getRange(existente.fila, R.col.nota + 1).setValue(nota);
+      } else {
+        altaUsuario(R, p.nombre, p.rol, nota, token);
+      }
+      return {rol: p.rol, nombre: p.nombre, codigo: token, enlace: enlace(E, token, p.nombre, p.rol)};
+    });
+    cargarDatosPrueba(libro);
+    const detalle = codigos.map(c => c.rol + '=' + c.codigo).join(', ');
+    auditar(libro, 'demo.codigos', 'ok', detalle);
+    registrar(cuenta, DEMO_TENANT, 'demo.codigos', detalle);
+    return {ok: true, tenant: DEMO_TENANT, nombre: DEMO_NOMBRE, codigos: codigos, hojaUrl: libro.getUrl(),
+      carpetaUrl: E.carpeta ? 'https://drive.google.com/drive/folders/' + E.carpeta : ''};
+  } finally { cerrojo.releaseLock(); }
+}
+
+// Pone la instancia demo a 0: borra las actividades, incidencias, puntos GPS y Auditoría, borra también TODOS los ficheros
+// de su carpeta de adjuntos (y sus subcarpetas, aunque se hayan creado durante una demo), y vuelve a cargar los datos de
+// prueba desde cero. Las tres personas y sus códigos no se tocan: así no hay que volver a repartirlos tras cada reseteo.
+function resetearDemo() {
+  const cuenta = exigir();
+  const cerrojo = LockService.getScriptLock(); cerrojo.waitLock(30000);
+  try {
+    const r = empresa(DEMO_TENANT), E = r.E;
+    if (!E.hoja) throw new Error('La instancia demo no tiene Hoja');
+    const libro = SpreadsheetApp.openById(E.hoja);
+    const ficheros = E.carpeta ? vaciarCarpeta(DriveApp.getFolderById(E.carpeta)) : 0;
+    const hAud = libro.getSheetByName(PESTANA_AUDITORIA);
+    if (hAud && hAud.getLastRow() > 1) hAud.getRange(2, 1, hAud.getLastRow() - 1, Math.max(hAud.getLastColumn(), 1)).clearContent();
+    const cargados = cargarDatosPrueba(libro);
+    const detalle = ficheros + ' ficheros borrados · ' + cargados.actividades + ' actividades, ' + cargados.puntos + ' puntos GPS, ' + cargados.incidencias + ' incidencias de prueba';
+    auditar(libro, 'demo.resetear', 'ok', detalle);
+    registrar(cuenta, DEMO_TENANT, 'demo.resetear', detalle);
+    return Object.assign({ok: true, ficheros: ficheros}, cargados);
+  } finally { cerrojo.releaseLock(); }
+}
+
+// Manda a la papelera todos los ficheros de una carpeta y de sus subcarpetas (que también se borran). Devuelve cuántos
+// ficheros ha borrado. DriveApp no permite un borrado definitivo desde Apps Script: la papelera de Drive se vacía sola
+// a los 30 días, o el proveedor puede vaciarla a mano si hace falta liberar sitio antes.
+function vaciarCarpeta(carpeta) {
+  let n = 0;
+  const ficheros = carpeta.getFiles();
+  while (ficheros.hasNext()) { ficheros.next().setTrashed(true); n++; }
+  const sub = carpeta.getFolders();
+  while (sub.hasNext()) { const f = sub.next(); n += vaciarCarpeta(f); f.setTrashed(true); }
+  return n;
+}
+
+// Escenario de los datos de prueba: debe coincidir con FINCA/ZONAS_PRUEBA de js/util.js (App y Panel), para que una jornada
+// de demo se vea en el mismo sitio del mapa que la que genera la propia App con su botón «Datos de prueba».
+const FINCA_DEMO = {lat: 37.852699, lon: -3.730443};
+const FINJ_DEMO = 'Fin Jornada';
+const ZONAS_PRUEBA_DEMO = {'Inicio Jornada': [0, 0], 'Poda': [0.0013, -0.0014], 'Riego': [-0.0012, 0.0017],
+  'Recolección': [-0.0016, -0.0012], 'Otros': [0.0015, -0.0011], [FINJ_DEMO]: [0.0002, 0.0003]};
+
+// Borra el contenido (sin tocar la cabecera) de Actividades, Incidencias y Puntos GPS, y carga una jornada completa de
+// Operario 1, una más corta de Supervisor 1 (con sus puntos GPS cada 5 minutos) y unas incidencias de ejemplo, todo marcado
+// «Datos de prueba = Sí». Devuelve cuántas filas de cada hoja se han escrito.
+function cargarDatosPrueba(libro) {
+  HOJAS_DATOS.forEach(n => { const h = libro.getSheetByName(n); if (h && h.getLastRow() > 1) h.getRange(2, 1, h.getLastRow() - 1, Math.max(h.getLastColumn(), 1)).clearContent(); });
+  const ahora = Date.now(), medianoche = new Date().setHours(0, 0, 0, 0);
+  const azar = () => Math.random() * 2 - 1, nuevoId = () => Utilities.getUuid();
+
+  function jornada(nombre, pasos) {
+    const dur = Math.max(5, Math.min(90, Math.floor((ahora - medianoche) / 60000 / (pasos.length + 1)) - 1));
+    const t0 = ahora - (pasos.length + 1) * dur * 60000;
+    const filas = pasos.map((actividad, i) => {
+      const d = new Date(t0 + i * dur * 60000), z = ZONAS_PRUEBA_DEMO[actividad] || [0, 0];
+      return {id: nuevoId(), nombre: nombre, actividad: actividad, d: d,
+        lat: FINCA_DEMO.lat + z[0] + azar() * 0.00012, lon: FINCA_DEMO.lon + z[1] + azar() * 0.00015, precision: 5 + Math.round(Math.random() * 7)};
+    });
+    const dFin = new Date(t0 + pasos.length * dur * 60000), zFin = ZONAS_PRUEBA_DEMO[FINJ_DEMO];
+    filas.push({id: nuevoId(), nombre: nombre, actividad: FINJ_DEMO, d: dFin,
+      lat: FINCA_DEMO.lat + zFin[0] + azar() * 0.00012, lon: FINCA_DEMO.lon + zFin[1] + azar() * 0.00015, precision: 5 + Math.round(Math.random() * 7)});
+    return filas;
+  }
+
+  const registros = jornada('Operario 1', ['Inicio Jornada', 'Poda', 'Riego', 'Recolección', 'Otros'])
+    .concat(jornada('Supervisor 1', ['Inicio Jornada', 'Riego', 'Recolección']));
+
+  // Puntos GPS cada 5 minutos entre cada actividad y la siguiente de la misma persona (ninguno en Fin Jornada)
+  const PASO = 5 * 60000, puntos = [];
+  registros.forEach((r, i) => {
+    if (r.actividad === FINJ_DEMO) return;
+    const sig = registros.slice(i + 1).filter(x => x.nombre === r.nombre)[0], hasta = sig ? sig.d.getTime() : ahora;
+    let dLa = 0, dLo = 0;
+    for (let tp = r.d.getTime() + PASO; tp < hasta; tp += PASO) {
+      dLa = Math.max(-0.0003, Math.min(0.0003, dLa + azar() * 0.00012));
+      dLo = Math.max(-0.0004, Math.min(0.0004, dLo + azar() * 0.00015));
+      puntos.push({id: nuevoId(), idActividad: r.id, nombre: r.nombre, actividad: r.actividad, d: new Date(tp),
+        lat: r.lat + dLa, lon: r.lon + dLo, precision: 5 + Math.round(Math.random() * 7)});
+    }
+  });
+
+  const DEF_INC = [
+    ['Olivo', 'Operario 1', 'Olivo caído por el viento junto al camino principal.', 0.00045, -0.00050],
+    ['Riego', 'Operario 1', 'Tubería de goteo rota en la línea 7, sale agua.', -0.00040, 0.00060],
+    ['Vehículo/Herramienta', 'Supervisor 1', 'Se ha roto la tijera de poda, hay que sustituirla.', 0.00010, 0.00020],
+    ['Acceso/Nave', 'Operario 1', 'Puerta de la nave sin cerrar bien.', -0.00052, 0.00018],
+    ['Otros', 'Supervisor 1', 'Revisar el vallado de la parcela norte.', -0.00028, -0.00058]
+  ];
+  const incidencias = DEF_INC.map((d, i) => ({id: nuevoId(), nombre: d[1], tipo: d[0], comentario: d[2],
+    d: new Date(medianoche + (9 + i) * 3600000), lat: FINCA_DEMO.lat + d[3], lon: FINCA_DEMO.lon + d[4], precision: 6}));
+
+  const comun = x => ({ID: x.id, Empleado: x.nombre, Fecha: fechaDemo(x.d), Hora: horaDemo(x.d),
+    'Día semana': Utilities.formatDate(x.d, Session.getScriptTimeZone() || 'Europe/Madrid', 'EEEE'),
+    Mes: Utilities.formatDate(x.d, Session.getScriptTimeZone() || 'Europe/Madrid', 'yyyy-MM'),
+    Latitud: +x.lat.toFixed(6), Longitud: +x.lon.toFixed(6), 'Precisión (m)': x.precision,
+    'Ver en mapa': 'https://maps.google.com/?q=' + x.lat.toFixed(6) + ',' + x.lon.toFixed(6),
+    'Fecha y hora ISO': x.d.toISOString(), 'Datos de prueba': 'Sí'});
+
+  const filasActividad = registros.map(r => Object.assign(comun(r), {Actividad: r.actividad, Estado: r.actividad === FINJ_DEMO ? 'Cerrada' : 'Activo'}));
+  const filasIncidencia = incidencias.map(x => Object.assign(comun(x), {Tipo: x.tipo, Comentario: x.comentario, Fotos: 0, 'Vídeos': 0, Audios: 0}));
+  const filasPunto = puntos.map(p => ({ID: p.id, 'ID actividad': p.idActividad, Empleado: p.nombre, Actividad: p.actividad,
+    Fecha: fechaDemo(p.d), Hora: horaDemo(p.d), Latitud: +p.lat.toFixed(6), Longitud: +p.lon.toFixed(6), 'Precisión (m)': p.precision,
+    'Fecha y hora ISO': p.d.toISOString(), 'Datos de prueba': 'Sí'}));
+
+  escribirFilas(libro.getSheetByName(HOJAS_DATOS[0]), filasActividad);
+  escribirFilas(libro.getSheetByName(HOJAS_DATOS[1]), filasIncidencia);
+  escribirFilas(libro.getSheetByName(HOJAS_DATOS[2]), filasPunto);
+  return {actividades: filasActividad.length, puntos: filasPunto.length, incidencias: filasIncidencia.length};
+}
+
+// Días desde 30/12/1899 (columna «Fecha») y fracción de día (columna «Hora»): igual conversión que usa el servicio
+// multiempresa al escribir, para que estas filas se vean y se sumen exactamente igual que las que manda un móvil real.
+function fechaDemo(d) { return Math.floor((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) - Date.UTC(1899, 11, 30)) / 86400000); }
+function horaDemo(d) { return (d.getHours() * 60 + d.getMinutes()) / 1440; }
+
+// Añade filas (objetos {cabecera: valor}) al final de una hoja, según sus cabeceras reales en la fila 1 (lo que no tenga
+// columna se ignora, por si la plantilla reordena o añade columnas propias). A diferencia de «volcar» del servicio
+// multiempresa, aquí todo es nuevo: no busca ni actualiza por ID.
+function escribirFilas(hoja, filasObjeto) {
+  if (!hoja || !filasObjeto.length) return;
+  const ncol = hoja.getLastColumn(), cab = hoja.getRange(1, 1, 1, ncol).getValues()[0].map(String);
+  const filas = filasObjeto.map(o => cab.map(c => o[c] === undefined ? '' : o[c]));
+  const desde = hoja.getLastRow() + 1;
+  if (hoja.getMaxRows() < desde + filas.length - 1) hoja.insertRowsAfter(hoja.getMaxRows(), desde + filas.length - 1 - hoja.getMaxRows() + 100);
+  hoja.getRange(desde, 1, filas.length, ncol).setValues(filas);
+  const formatos = {'Fecha': 'dd/mm/yyyy', 'Hora': 'hh:mm', 'Duración': '[h]:mm'};
+  cab.forEach((c, i) => { if (formatos[c]) hoja.getRange(desde, i + 1, filas.length, 1).setNumberFormat(formatos[c]); });
+}
+
 // ---------- Personas (mismo formato que el servicio multiempresa) ----------
 function leerUsuarios(libro) {
   const hoja = libro.getSheetByName(PESTANA_USUARIOS) || crearPestana(libro, PESTANA_USUARIOS, CAB_USUARIOS);
@@ -258,14 +454,16 @@ function leerUsuarios(libro) {
   if (col.id < 0 || col.nombre < 0 || col.rol < 0 || col.huella < 0 || col.estado < 0) throw new Error('La pestaña Usuarios no tiene las columnas esperadas');
   const t = (f, k) => col[k] < 0 ? '' : texto(f[col[k]]).trim();
   const lista = v.slice(1).map((f, i) => ({fila: i + 2, id: t(f, 'id'), nombre: t(f, 'nombre'), rol: t(f, 'rol').toLowerCase(),
-    estado: t(f, 'estado').toLowerCase(), alta: col.alta < 0 ? '' : f[col.alta], uso: col.uso < 0 ? '' : f[col.uso]})).filter(x => x.id);
+    estado: t(f, 'estado').toLowerCase(), alta: col.alta < 0 ? '' : f[col.alta], uso: col.uso < 0 ? '' : f[col.uso], nota: t(f, 'nota')})).filter(x => x.id);
   return {hoja: hoja, col: col, lista: lista};
 }
 
-// Añade una persona con un token nuevo (en la Hoja solo su huella). Devuelve {id, token}.
-function altaUsuario(R, nombre, rol, nota) {
+// Añade una persona con un token nuevo (en la Hoja solo su huella). Devuelve {id, token}. Si se pasa «token», se usa ese en
+// vez de generar uno aleatorio (lo usa la instancia demo, cuyos códigos son cortos y fijos a propósito: ver demo.gs).
+function altaUsuario(R, nombre, rol, nota, token) {
   const num = R.lista.reduce((m, x) => Math.max(m, Number((x.id.match(/^u(\d+)$/) || [])[1] || 0)), 0) + 1;
-  const id = 'u' + String(num).padStart(3, '0'), token = nuevoToken(), fila = [];
+  const id = 'u' + String(num).padStart(3, '0'), fila = [];
+  token = token || nuevoToken();
   fila[R.col.id] = id; fila[R.col.nombre] = nombre; fila[R.col.rol] = rol; fila[R.col.huella] = huella(token); fila[R.col.estado] = 'activo';
   if (R.col.alta >= 0) fila[R.col.alta] = new Date();
   if (R.col.nota >= 0) fila[R.col.nota] = nota || '';
