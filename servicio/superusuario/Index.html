@@ -62,31 +62,13 @@
   <section class="card oculto" id="detalle">
     <h2 id="dTitulo"></h2>
     <h3>Personal</h3>
-    <table><thead><tr><th>ID</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Último uso</th><th>Nota</th><th></th></tr></thead><tbody id="tUsuarios"></tbody></table>
+    <table><thead><tr><th>ID</th><th>Nombre</th><th>Rol</th><th>Estado</th><th>Último uso</th><th></th></tr></thead><tbody id="tUsuarios"></tbody></table>
     <h3>Dar de alta a alguien (p. ej. un administrador nuevo)</h3>
     <form class="fila" id="fAlta"><label>Nombre<input name="nombre" maxlength="60" required></label>
       <label>Rol<select name="rol"><option value="administrador">Administrador</option><option value="supervisor">Supervisor</option><option value="operario">Operario</option></select></label>
       <button class="btn pri">Crear y ver su enlace</button></form>
     <h3>Auditoría (últimas 100)</h3>
     <div class="lista"><table><thead><tr><th>Fecha</th><th>Quién</th><th>Acción</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody id="tAud"></tbody></table></div>
-  </section>
-
-  <section class="card oculto" id="demoCodigos">
-    <h2>Códigos de la instancia demo</h2>
-    <p class="sub">Se escriben a mano en el móvil de la demo (servicio + empresa «demo» + este código) o se abre el enlace. Apúntalos: no se vuelven a enseñar hasta la próxima vez que pulses «Crear / actualizar».</p>
-    <table><thead><tr><th>Rol</th><th>Nombre</th><th>Código</th><th>Enlace</th><th></th></tr></thead><tbody id="tDemoCodigos"></tbody></table>
-  </section>
-
-  <section class="card">
-    <h2>Instancia de demostración</h2>
-    <p class="sub">Una sola empresa fija («demo») con <b>Operario 1</b>, <b>Supervisor 1</b> y <b>Administrador 1</b>, cada uno con un código corto para escribir a mano (no un token largo): con el PIN que pongas aquí, el operario es <b>O+PIN</b>, el supervisor <b>S+PIN</b> y el administrador <b>A+PIN</b> (con PIN 1234: O1234 / S1234 / A1234). Se carga con datos de prueba por defecto.</p>
-    <form class="fila" id="fDemoCrear">
-      <label>PIN (4 cifras)<input name="pin" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234" required></label>
-      <button class="btn pri">Crear / actualizar instancia demo</button>
-    </form>
-    <h3>Resetear</h3>
-    <p class="sub">Borra todo lo que se haya creado durante la demo (actividades, incidencias, puntos GPS, auditoría y <b>todos los ficheros</b> de su carpeta de adjuntos) y vuelve a cargar los datos de prueba de cero. Los códigos no cambian.</p>
-    <button class="btn peligro" id="bDemoResetear">Resetear instancia demo</button>
   </section>
 
   <section class="card">
@@ -158,11 +140,11 @@ async function verEmpresa(id) {
   $('detalle').classList.remove('oculto');
   $('dTitulo').innerHTML = esc(d.nombre || d.id) + ' <span class="pill ' + esc(d.estado) + '">' + esc(d.estado) + '</span>';
   $('tUsuarios').innerHTML = d.usuarios.length ? d.usuarios.map(u => '<tr><td>' + esc(u.id) + '</td><td>' + esc(u.nombre) + '</td><td>' + esc(ROL[u.rol] || u.rol) + '</td>'
-    + '<td><span class="pill ' + esc(u.estado) + '">' + esc(u.estado) + '</span></td><td>' + fecha(u.ultimoUso) + '</td><td class="sub">' + esc(u.nota || '') + '</td>'
+    + '<td><span class="pill ' + esc(u.estado) + '">' + esc(u.estado) + '</span></td><td>' + fecha(u.ultimoUso) + '</td>'
     + '<td><div class="acc"><button class="btn" data-u="rotar" data-uid="' + esc(u.id) + '">Enlace nuevo</button>'
     + (u.estado === 'revocado' ? '<button class="btn" data-u="reactivar" data-uid="' + esc(u.id) + '">Reactivar</button>'
                                : '<button class="btn peligro" data-u="revocar" data-uid="' + esc(u.id) + '">Revocar</button>') + '</div></td></tr>').join('')
-    : '<tr><td colspan="7" class="sub">Nadie todavía.</td></tr>';
+    : '<tr><td colspan="6" class="sub">Nadie todavía.</td></tr>';
   $('tAud').innerHTML = d.auditoria.map(a => '<tr><td>' + fecha(a.fecha) + '</td><td>' + esc(a.nombre || a.id) + '</td><td>' + esc(a.accion) + '</td><td>' + esc(a.resultado) + '</td><td>' + esc(a.detalle) + '</td></tr>').join('');
   $('detalle').scrollIntoView({behavior: 'smooth'});
 }
@@ -201,38 +183,6 @@ $('fAlta').onsubmit = e => {
   e.preventDefault(); const f = e.target, b = f.querySelector('button');
   ocupado(b, async () => { const r = await servidor('usuario', actual, 'alta', '', {nombre: f.nombre.value, rol: f.rol.value}); f.reset(); mostrarEnlace(r); await verEmpresa(actual); });
 };
-// ---------- Instancia de demostración ----------
-function mostrarCodigosDemo(r) {
-  $('demoCodigos').classList.remove('oculto');
-  $('tDemoCodigos').innerHTML = r.codigos.map(c => '<tr><td>' + esc(ROL[c.rol] || c.rol) + '</td><td>' + esc(c.nombre) + '</td>'
-    + '<td><code style="font-size:16px;font-weight:700">' + esc(c.codigo) + '</code></td>'
-    + '<td style="max-width:260px;overflow-wrap:anywhere;font-size:12px">' + esc(c.enlace) + '</td>'
-    + '<td><button class="btn" data-copiar="' + esc(c.codigo) + '">Copiar código</button></td></tr>').join('');
-  $('demoCodigos').scrollIntoView({behavior: 'smooth'});
-}
-$('fDemoCrear').onsubmit = e => {
-  e.preventDefault(); const f = e.target, b = f.querySelector('button'), pin = f.pin.value.trim();
-  if (!/^\d{4}$/.test(pin)) { aviso('El PIN debe tener 4 cifras.', 'err'); return; }
-  ocupado(b, async () => {
-    const r = await servidor('crearDemo', pin);
-    f.reset();
-    mostrarCodigosDemo(r);
-    aviso('Instancia demo lista con datos de prueba. Códigos: ' + r.codigos.map(c => c.rol + ' ' + c.codigo).join(' · '), 'ok');
-    await cargar();
-  });
-};
-$('bDemoResetear').onclick = () => {
-  if (!confirm('¿Resetear la instancia demo? Se borrará todo lo creado durante la demo (datos y ficheros) y se recargarán los datos de prueba. Los códigos no cambian.')) return;
-  ocupado($('bDemoResetear'), async () => {
-    const r = await servidor('resetearDemo');
-    aviso('Demo reseteada: ' + r.ficheros + ' ficheros borrados · ' + r.actividades + ' actividades, ' + r.puntos + ' puntos GPS y ' + r.incidencias + ' incidencias de prueba cargadas.', 'ok');
-    await cargar();
-  });
-};
-document.addEventListener('click', e => {
-  const b = e.target.closest('[data-copiar]'); if (!b) return;
-  navigator.clipboard.writeText(b.dataset.copiar).then(() => { b.textContent = 'Copiado'; setTimeout(() => { b.textContent = 'Copiar código'; }, 1500); }).catch(() => {});
-});
 $('fEmpresa').onsubmit = e => {
   e.preventDefault(); const f = e.target, b = f.querySelector('button');
   const d = {tenant: f.tenant.value, nombre: f.nombre.value, admin: f.admin.value, plan: f.plan.value, contacto: f.contacto.value};
