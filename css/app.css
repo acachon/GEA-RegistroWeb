@@ -207,6 +207,9 @@ ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px
 .calbox{margin:6px 0 10px}
 .calhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .calhead h2{font-size:1.05rem}
+.calrango{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.calrango .hint{margin:0}
+.mini[aria-pressed=true]{background:var(--olive);color:var(--olive-ink)}
 .calnav{width:40px;height:40px;flex:none;background:transparent;border:2px solid var(--line);color:var(--fg);font-size:1.3rem;line-height:1;border-radius:8px}
 .calnav[disabled]{opacity:.35;cursor:default}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
@@ -216,6 +219,7 @@ ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px
 .cal .dia.con{background:var(--olive-soft);color:var(--fg);font-weight:800}
 .cal .dia.con::after{content:"";position:absolute;bottom:4px;width:6px;height:6px;border-radius:50%;background:var(--olive)}
 .cal .dia.hoy{border-color:var(--verde)}
+.cal .dia.inicio{outline:2px dashed var(--olive);outline-offset:1px}
 .cal .dia.act{background:var(--olive);color:var(--olive-ink)}
 .cal .dia.act::after{background:var(--olive-ink)}
 /* Ayuda cuando no hay ubicación */

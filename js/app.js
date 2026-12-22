@@ -31,6 +31,7 @@
             <div class="calbtns"><button type="button" class="mini calbtn" id="btnCal${s}" aria-expanded="false" aria-controls="calBox${s}">${ico('cal',16)}Calendario</button></div></div>
           <div class="calbox" id="calBox${s}" hidden>
             <div class="calhead"><button type="button" class="calnav" id="mesAnt${s}" aria-label="Mes anterior">‹</button><h2 id="mesLbl${s}" aria-live="polite"></h2><button type="button" class="calnav" id="mesSig${s}" aria-label="Mes siguiente">›</button></div>
+            <div class="calrango"><button type="button" class="mini" id="btnRango${s}" aria-pressed="false">Elegir periodo</button><small class="hint" id="rangoHint${s}" hidden></small></div>
             <div class="cal" id="cal${s}"></div>
             <button type="button" class="mini" id="btnHoy${s}" style="display:block;margin:10px 0 0 auto" hidden>Volver a hoy</button>
           </div>
@@ -540,10 +541,29 @@
   const colorInc=tipo=>{const i=ordenTiposInc().indexOf(tipo);return PALETA_INC[(i<0?0:i)%PALETA_INC.length]};
   const crearMapa=(sfx,nombres,conVista)=>G.crearMapa(sfx,nombres,conVista,{store,keyCapa:KEY_CAPA,ayudaUbicacion});
 
-  /* ---------- Calendario (selección de uno o varios días) ---------- */
+  /* ---------- Calendario (selección de uno o varios días, sueltos o en periodo) ---------- */
   function crearCalendario(sfx,api,nombre){
     let mes=new Date();mes=new Date(mes.getFullYear(),mes.getMonth(),1);
-    const box=$('calBox'+sfx);
+    const box=$('calBox'+sfx), btnRango=$('btnRango'+sfx), hintRango=$('rangoHint'+sfx);
+    // Modo «Elegir periodo»: el primer toque marca el día de inicio y el segundo rellena todo el periodo hasta el día tocado.
+    // Fuera de ese modo (o ya rellenado el periodo) cada toque sigue marcando o quitando un único día, como siempre.
+    let modoRango=false, inicioRango=null;
+    const fechaDe=k=>{const [y,m,d]=k.split('-').map(Number);return fechaCorta(new Date(y,m-1,d))};
+    // Un día del periodo se marca si tiene registros o, con clave de lectura, se puede pedir al fichero central y no es futuro
+    const elegible=(k,n)=>n>0||(puedeVerTodo()&&k<=hoyKey());
+    // Todas las claves de día entre a y b, ambas incluidas, en cualquier orden (las claves YYYY-MM-DD se comparan como texto)
+    const diasEntre=(a,b)=>{
+      const [ini,fin]=a<=b?[a,b]:[b,a], [iy,im,id]=ini.split('-').map(Number), [fy,fm,fd]=fin.split('-').map(Number);
+      const dFin=new Date(fy,fm-1,fd), out=[];let d=new Date(iy,im-1,id);
+      while(d<=dFin){out.push(diaKey(d));d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1)}
+      return out;
+    };
+    const pintarRango=()=>{
+      btnRango.setAttribute('aria-pressed',modoRango);
+      btnRango.textContent=modoRango?'Cancelar periodo':'Elegir periodo';
+      hintRango.hidden=!modoRango;
+      hintRango.textContent=inicioRango?`Toca el último día del periodo (empieza el ${fechaDe(inicioRango)})`:'Toca el primer día del periodo';
+    };
     function pintar(){
       if(box.hidden)return;
       const y=mes.getFullYear(), m=mes.getMonth(), hoy=new Date();
@@ -558,16 +578,23 @@
         // libre: con la clave de lectura se pueden pedir al fichero central días sin datos en este móvil
         const k=diaKey(new Date(y,m,d)), n=porDia[k]||0, libre=!n&&puedeVerTodo()&&k<=kHoy, b=boton('dia',d);
         if(k===kHoy)b.classList.add('hoy');
+        if(k===inicioRango)b.classList.add('inicio');
         if(n||libre){
           b.classList.add('con');if(ef.has(k))b.classList.add('act');
           b.setAttribute('aria-label',n?`${d} de ${MESES[m]}: ${n} ${plural(n,nombre)}`:`${d} de ${MESES[m]}`);b.setAttribute('aria-pressed',ef.has(k));
-          if(!ef.has(k)&&ef.size>=MAX_DIAS)b.disabled=true; // como máximo MAX_DIAS días a la vez
-          // Al elegir o quitar un día quedan marcados todos los elementos de los días elegidos
+          if(!modoRango&&!ef.has(k)&&ef.size>=MAX_DIAS)b.disabled=true; // como máximo MAX_DIAS días a la vez
           b.addEventListener('click',()=>{
             const s=new Set(ef);
-            if(s.has(k))s.delete(k);else{if(s.size>=MAX_DIAS)return;s.add(k)}
+            if(modoRango){
+              if(!inicioRango){if(s.size<MAX_DIAS)s.add(k);inicioRango=k}
+              else{
+                diasEntre(inicioRango,k).forEach(dk=>{if(s.size<MAX_DIAS&&elegible(dk,porDia[dk]||0))s.add(dk)});
+                modoRango=false;inicioRango=null;
+              }
+            // Fuera del modo periodo: al elegir o quitar un día suelto queda marcado solo ese día
+            }else if(s.has(k))s.delete(k);else{if(s.size>=MAX_DIAS)return;s.add(k)}
             api.dias=(s.size===0||(s.size===1&&s.has(kHoy)))?new Set():s;
-            api.marcarDias();api.pintar();
+            api.marcarDias();api.pintar();pintarRango();
             if(api.alCambiarDias)api.alCambiarDias(); // con clave de lectura, trae del fichero central los días elegidos
           });
         }else b.disabled=true;
@@ -577,11 +604,19 @@
     const irA=d=>{mes=new Date(d.getFullYear(),d.getMonth(),1);pintar()};
     $('btnCal'+sfx).addEventListener('click',()=>{
       const abrirlo=box.hidden;box.hidden=!abrirlo;$('btnCal'+sfx).setAttribute('aria-expanded',abrirlo);
-      if(abrirlo){const [y,m]=[...api.diasEf()].sort().pop().split('-').map(Number);irA(new Date(y,m-1,1))}
+      if(abrirlo){
+        modoRango=false;inicioRango=null;pintarRango();
+        const [y,m]=[...api.diasEf()].sort().pop().split('-').map(Number);irA(new Date(y,m-1,1));
+      }
     });
-    $('btnHoy'+sfx).addEventListener('click',()=>{api.dias=new Set();api.marcarDias();api.pintar();if(api.alCambiarDias)api.alCambiarDias()});
+    btnRango.addEventListener('click',()=>{modoRango=!modoRango;inicioRango=null;pintarRango();pintar()});
+    $('btnHoy'+sfx).addEventListener('click',()=>{
+      modoRango=false;inicioRango=null;pintarRango();
+      api.dias=new Set();api.marcarDias();api.pintar();if(api.alCambiarDias)api.alCambiarDias();
+    });
     $('mesAnt'+sfx).addEventListener('click',()=>irA(new Date(mes.getFullYear(),mes.getMonth()-1,1)));
     $('mesSig'+sfx).addEventListener('click',()=>irA(new Date(mes.getFullYear(),mes.getMonth()+1,1)));
+    pintarRango();
     return {pintar,irA};
   }
 

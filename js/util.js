@@ -84,7 +84,7 @@
   G.PAUSAACT = 'Pausa Actividad';
   G.MARCAS = [G.INICIO, G.FIN, G.FINACT, G.PAUSAACT];
   G.ACT_FIJAS = [G.INICIO, G.FIN];
-  G.MAX_DIAS = 3;
+  G.MAX_DIAS = 31; // como máximo este número de días a la vez en el calendario (suelto o en periodo)
   G.PAUSAS_MIN = [15, 30, 60, 90];
   G.TIPOS_SERIE = ['Olivo', 'Vehículo/Herramienta', 'Acceso/Nave', 'Riego', 'Producto', 'Otros'];
   G.TAREAS_SERIE = ['Poda', 'Riego', 'Recolección', 'Suelos', 'Tractor', 'Reparación', 'Almuerzo', 'Otros'];
