@@ -9,6 +9,8 @@ img{max-width:100%}
   --bg:#f4f3ec; --card:#ffffff; --fg:#10261a; --muted:#5b6c5f; --line:#dde3d3;
   --olive:#0f4d2a; --olive-ink:#ffffff; --olive-soft:#e7f1da; --earth:#8a5a1e; --ok:#2e7d32; --err:#b3261e;
   --verde:#3a9a36; --lima:#a6cd3a; --beige:#d9c9a3;
+  --pin-top:#3a9a36; --pin-mid:#16642f; --pin-bot:#0d4a28;
+  --brand-fg:#0f4d2a; --brand-accent:#3a9a36;
   --wa:#1f8f4e; --mail:#2d5a8a; --warn:#b86e00;
   --display:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -18,6 +20,8 @@ img{max-width:100%}
   --bg:#0b1a12; --card:#12261a; --fg:#eaf2e4; --muted:#9fb5a3; --line:#25412f;
   --olive:#a6cd3a; --olive-ink:#0b1a12; --olive-soft:#1a3523; --earth:#e2b46c; --ok:#8fd07a; --err:#f2907d;
   --verde:#6cc04a; --lima:#a6cd3a; --beige:#d9c9a3;
+  --pin-top:#3a9a36; --pin-mid:#247b3a; --pin-bot:#16642f;
+  --brand-fg:#f4f3ec; --brand-accent:#a6cd3a;
   --wa:#2a9d5c; --mail:#3f74ad; --warn:#f0b45a;
   color-scheme:dark}}
 /* Tema elegido en Configuración: oscuro aunque el móvil esté en claro */
@@ -25,6 +29,8 @@ img{max-width:100%}
   --bg:#0b1a12; --card:#12261a; --fg:#eaf2e4; --muted:#9fb5a3; --line:#25412f;
   --olive:#a6cd3a; --olive-ink:#0b1a12; --olive-soft:#1a3523; --earth:#e2b46c; --ok:#8fd07a; --err:#f2907d;
   --verde:#6cc04a; --lima:#a6cd3a; --beige:#d9c9a3;
+  --pin-top:#3a9a36; --pin-mid:#247b3a; --pin-bot:#16642f;
+  --brand-fg:#f4f3ec; --brand-accent:#a6cd3a;
   --wa:#2a9d5c; --mail:#3f74ad; --warn:#f0b45a;
   color-scheme:dark}
 *{box-sizing:border-box}
@@ -37,7 +43,8 @@ header{display:flex;justify-content:space-between;align-items:center;gap:12px}
 /* Marca: logo + «gea» + línea + «Registro» y el empleado debajo (como el logotipo con lema de GEA) */
 .marca{display:flex;align-items:center;gap:8px;margin:0;min-width:0}
 .marca .logo{width:34px;height:41px;flex:none}
-.marca .nombre{font:800 2rem/1 var(--display);letter-spacing:-.03em;color:var(--olive);margin-top:-6px}
+.marca .nombre{font:800 2rem/1 var(--display);letter-spacing:-.03em;color:var(--brand-fg);margin-top:-6px}
+.marca .nombre b{font-weight:inherit;color:var(--brand-accent)}
 .marca .sep{width:2px;height:30px;background:var(--line);flex:none;margin:0 2px}
 .marca .lema{display:flex;flex-direction:column;min-width:0;font:700 .8rem/1.2 var(--display);color:var(--fg)}
 .marca .lema b{font-weight:800;letter-spacing:.02em}
