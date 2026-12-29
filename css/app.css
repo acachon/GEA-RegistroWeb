@@ -257,6 +257,7 @@ ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px
 .leaflet-container .leaflet-control-attribution a{color:#0b5394}
 .leaflet-bottom.leaflet-left .vistamapa{margin-bottom:34px}
 .vistamapa{display:flex;background:#fff;border-radius:8px;box-shadow:0 1px 5px rgba(0,0,0,.45);overflow:hidden}
+.mapa.sinvista .vistamapa{display:none}
 .vistamapa button{border:0;background:#fff;color:#1f2617;font:600 .78rem var(--display);padding:7px 10px;min-height:0;border-radius:0;cursor:pointer}
 .vistamapa button+button{border-left:1px solid #d8d4c4}
 .vistamapa button[aria-pressed=true]{background:#0f4d2a;color:#fff}
@@ -431,6 +432,7 @@ details.desp.fija>summary::after{display:none}
 .filtros{display:flex;gap:3px;flex-wrap:nowrap;min-width:0}
 .ftag{height:34px;padding:0 7px;flex:none;white-space:nowrap;font:700 .74rem var(--display);color:var(--muted);background:var(--card);border:2px solid var(--line);border-radius:999px}
 .ftag[aria-pressed="true"]{color:var(--fg);background:var(--olive-soft);border-color:var(--olive)}
+.resumenact .filahora{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px;border:2px solid var(--line);border-radius:10px;background:var(--card)}
 .resumenact .pinfila{justify-self:center}
 .resumenact .pin.apagado{opacity:.4;filter:grayscale(.5)}
 .resumenact .kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px;padding:8px 10px 4px;color:var(--muted)}

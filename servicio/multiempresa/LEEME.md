@@ -44,6 +44,12 @@ Diseño completo: `Rediseno-Seguridad-Multitenant/01-…` (roles) y `02-…` (mu
 Fecha · Usuario ID · Nombre · Rol · Acción · Resultado · Detalle. Nunca guarda tokens.
 Anota escrituras, lecturas, adjuntos, seguimiento, cambios de personas, permisos denegados, tokens rechazados y bloqueos.
 
+## Pestaña Móviles (Hoja de cada empresa)
+
+Usuario ID · Nombre · GPS cada (s) · Envío cada (min, 0 = manual) · Último envío. Una fila por persona, con los ajustes que
+tenía su móvil en el último envío. Se crea sola con el primer envío de una App que los mande. `leer` los devuelve en `moviles`
+(un operario, solo los suyos) y el Supervisor los ve en la vista «Ahora».
+
 ## Qué puede hacer cada rol
 
 | Petición (`tipo`) | Operario | Supervisor | Administrador |

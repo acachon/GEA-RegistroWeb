@@ -39,7 +39,8 @@
           // Estilo de Registro e Incidencia: herramientas con iconos y, al compartir, botones Cancelar / Email / WhatsApp
           `<div class="lhead lfil"><div class="filtros" role="group" aria-label="Qué mostrar en el listado">
             <button type="button" class="ftag" id="filtroAct${s}" aria-pressed="true">Actividades</button>
-            <button type="button" class="ftag" id="filtroInc${s}" aria-pressed="true">Incidencias</button></div><div class="lherr">
+            <button type="button" class="ftag" id="filtroInc${s}" aria-pressed="true">Incidencias</button>
+            <button type="button" class="ftag" id="filtroAhora${s}" aria-pressed="false" title="Última posición de los operarios con la jornada activa" hidden>Ahora</button></div><div class="lherr">
             <button type="button" class="ib" id="btnTodos${s}" aria-label="Seleccionar todo" title="Seleccionar todo">${ico('selall')}</button>
             <button type="button" class="ib" id="btnCompartir${s}" aria-label="Compartir los marcados" title="Compartir">${ico('share')}</button>
             <button type="button" class="ib peligro" id="btnBorrar${s}" aria-label="Eliminar los marcados" title="Eliminar">${ico('trash')}</button></div></div>
@@ -504,6 +505,7 @@
   // Refresca cada segundo solo las tarjetas cuyos datos cambian con el tiempo
   function actualizarVivo(){
     document.querySelectorAll('.item .info[data-vivo="1"],.kpis[data-vivo="1"]').forEach(e=>{const r=registros.find(x=>x.id===e.dataset.id);if(r)pintarInfo(e,r)});
+    document.querySelectorAll('.hace[data-iso]').forEach(e=>{e.textContent=haceMin(e.dataset.iso)});
     document.querySelectorAll('.crono b').forEach(e=>{e.textContent=cronometro(e.dataset.desde)});
   }
   /* ---------- Duraciones ---------- */
@@ -644,6 +646,10 @@
     api.pintar=function(){
       if(api.dias.size===1&&api.dias.has(hoyKey()))api.dias=new Set(); // solo hoy = opción por defecto
       if(o.antes)o.antes();
+      const esp=o.especial&&o.especial(); // vista propia que sustituye al listado y al mapa de registros («Ahora» del Supervisor)
+      E('mapa').classList.toggle('sinvista',!!esp); // ahí no hay recorridos ni áreas: sobran sus botones
+      if(E('filtroAhora'))E('filtroAhora').hidden=!enMapa&&!esp; // se activa desde el mapa; activa, sigue a la vista en el listado para poder quitarla
+      if(esp){pintarEspecial(esp);return}
       const lista=api.visibles(), ol=E('lista');ol.textContent='';
       // Número de orden de cada marcada con posición: el mismo que lleva su marcador en el mapa
       const num=new Map();
@@ -704,9 +710,22 @@
       if(enMapa&&E('detList').open&&!$(o.panel).hidden)mapa.dibujar(c=>o.dibujarMapa(c,marcadas,ocultas),reencuadrar);
     };
 
+    function pintarEspecial(esp){
+      const ol=E('lista');ol.textContent='';esp.filas().forEach(li=>ol.appendChild(li));
+      E('contador').textContent=esp.n;E('tituloDia').textContent=esp.titulo;
+      E('vacioLista').hidden=esp.n>0;E('vacioLista').textContent=esp.vacio;
+      ol.hidden=enMapa;E('mapa').hidden=E('leyenda').hidden=E('mapaNota').hidden=!enMapa;
+      ['btnCompartir','btnBorrar','btnTodos','shareBox','btnHoy'].forEach(id=>E(id).hidden=true); // aquí no hay registros que marcar
+      if(!enMapa||$(o.panel).hidden)mapa.salir();
+      cal.pintar();
+      const ley=E('leyenda');ley.textContent='';esp.leyenda().forEach(li=>ley.appendChild(li));
+      const reencuadrar=!sinReencuadrar;sinReencuadrar=false;
+      if(enMapa&&E('detList').open&&!$(o.panel).hidden)mapa.dibujar(esp.dibujarMapa,reencuadrar);
+    }
     const vista=m=>{enMapa=m;E('vistaLista').setAttribute('aria-pressed',!m);E('vistaMapa').setAttribute('aria-pressed',m);api.pintar()};
     // Prepara la vista de mapa con ese registro marcado y su tipo visible en la leyenda (quien llama repinta al mostrar la pestaña)
     api.irAlMapa=x=>{ocultas.delete(o.clave(x));api.sel.add(x.id);enMapa=true;E('vistaLista').setAttribute('aria-pressed',false);E('vistaMapa').setAttribute('aria-pressed',true)};
+    api.verMapa=()=>vista(true);
     E('vistaLista').addEventListener('click',()=>vista(false));
     E('vistaMapa').addEventListener('click',()=>vista(true));
     E('detList').addEventListener('toggle',()=>api.pintar()); // al desplegarlo se pinta su mapa, que no podía medirse plegado
@@ -772,6 +791,7 @@
   let focoSup=null;
   function verEnMapa(x){
     if(!puedeVerTodo()){window.open(urlMapa(x),'_blank');return} // sin pestaña Supervisor, se abre Google Maps
+    ponerAhora(false);
     if(esInc(x)){supFiltro.inc=true;$('filtroIncH').setAttribute('aria-pressed',true)}else{supFiltro.act=true;$('filtroActH').setAttribute('aria-pressed',true)}
     if(!pasaFiltros(x)){supSel.emp=supSel.lab=supSel.inc=null;etiquetaFiltros()} // que ningún filtro lo oculte
     const d=diaDe(x);LA.dias=d===hoyKey()?new Set():new Set([d]); // el día del registro (hoy es el que se ve por defecto)
@@ -827,7 +847,64 @@
     }
     return li;
   }
-  const LA=crearListado({sfx:'H',panel:'panelReg',singular:'registro',unidad:'registro',plural:'registros',masc:true,conVista:true,compacta:true,fila:filaSup,
+  /* ---------- «Ahora»: última posición conocida de los operarios con la jornada activa ---------- */
+  // Jornada activa: el último registro de hoy de esa persona no es Fin Jornada (igual que en su propio móvil). La posición es la más
+  // reciente que ha llegado (actividad, punto GPS o incidencia): no se pide nada a los móviles de los operarios.
+  let ahora=false, ahoraEstado='', focoAhora=null; // ahoraEstado: 'cargando', 'ok' o 'error'
+  const moviles=new Map(); // ajustes de cada operario que manda el fichero central: nombre → {gps: segundos, envio: minutos (0 = manual)}
+  const minDesde=iso=>Math.max(0,Math.floor((Date.now()-new Date(iso))/60000));
+  const haceMin=iso=>{const m=minDesde(iso);return m<1?'hace menos de 1 min':`hace ${m} min`};
+  const NIVELES=[[10,'#2a9d3f','Hasta 10 min'],[30,'#e08a00','De 10 a 30 min'],[Infinity,'#6b7280','Más de 30 min']];
+  const colorHace=iso=>NIVELES.find(([m])=>minDesde(iso)<=m)[1];
+  function operariosAhora(){
+    const hoy=hoyKey(), deHoy=l=>l.filter(x=>!x.ejemplo&&diaDe(x)===hoy), ultimo=new Map(), pos=new Map();
+    deHoy(registros).forEach(r=>{const u=ultimo.get(r.nombre);if(!u||r.iso>=u.iso)ultimo.set(r.nombre,r)});
+    [registros,puntos,incidencias].forEach(l=>deHoy(l).filter(conPosicion).forEach(x=>{const p=pos.get(x.nombre);if(!p||x.iso>p.iso)pos.set(x.nombre,x)}));
+    return [...ultimo.values()].filter(r=>r.actividad!==FIN&&pasaSup('emp',r.nombre)).map(r=>({nombre:r.nombre,reg:r,pos:pos.get(r.nombre)||null,
+      ajustes:r.nombre===cfg.nombre?ajustesMovil():moviles.get(r.nombre)||null})).sort((a,b)=>a.nombre.localeCompare(b.nombre,'es'));
+  }
+  // Envío al fichero central y toma de puntos GPS que tiene configurados el móvil del operario
+  const cadaSeg=s=>s<60?`cada ${s} s`:`cada ${s/60} min`;
+  const textoEnvio=a=>'Envío: '+(!a||a.envio==null?'sin datos':a.envio>0?`cada ${a.envio} min`:'manual');
+  const textoGps=a=>'GPS: '+(a&&a.gps?cadaSeg(a.gps):'sin datos');
+  const laborAhora=r=>r.actividad===PAUSAACT?`${r.pausaDe||'Actividad'} (en pausa)`:MARCAS.includes(r.actividad)?'Sin actividad':r.actividad;
+  const iniciales=n=>n.split(/\s+/).filter(Boolean).slice(0,2).map(t=>[...t][0]).join('').toUpperCase();
+  function filaAhora(t){
+    const li=el('li'), f=el('div','filahora'), tx=el('div'), p=crearPin({color:t.pos?colorHace(t.pos.iso):NIVELES[2][1]},iniciales(t.nombre));
+    p.classList.add('pinfila');if(!t.pos)p.classList.add('apagado');
+    const nb=el('b',null,nombreYo(t.nombre));nb.appendChild(el('span','emp',` - ${laborAhora(t.reg)}`));tx.appendChild(nb);
+    const s=el('small',null,'Posición: ');
+    if(t.pos){const h=el('span','hace',haceMin(t.pos.iso));h.dataset.iso=t.pos.iso;s.append(h,` (${hhmm(new Date(t.pos.iso))})`)}else s.append('sin posición hoy');
+    tx.append(s,el('small',null,textoEnvio(t.ajustes)),el('small',null,textoGps(t.ajustes)));
+    const acc=el('div','acc'), b=boton('ib2'+(t.pos?'':' off'));b.innerHTML=ico('ubic',18);b.disabled=!t.pos;
+    b.title=t.pos?'Ver en el mapa':'Sin posición GPS';b.setAttribute('aria-label',`${b.title}: ${t.nombre}`);
+    b.addEventListener('click',()=>{focoAhora=t.nombre;LA.verMapa()});
+    acc.appendChild(b);f.append(p,tx,acc);li.appendChild(f);return li;
+  }
+  function mapaAhora(c){
+    const l=operariosAhora(), con=l.filter(t=>t.pos), sin=l.length-con.length, foco=focoAhora;focoAhora=null;let marcador=null, centro=null;
+    con.forEach(t=>{
+      const x=t.pos, m=L.marker([x.lat,x.lon],{icon:divIcon(crearPin({color:colorHace(x.iso)},iniciales(t.nombre)),30,30,15,15),title:t.nombre})
+        .bindPopup(()=>{const g=globo(nombreYo(t.nombre),[`Posición de ${haceMin(x.iso)} (${hhmm(new Date(x.iso))})`,textoEnvio(t.ajustes),textoGps(t.ajustes),laborAhora(t.reg)]);
+          g.appendChild(enlaceMaps(x));return g},{autoPanPaddingTopLeft:[8,104],autoPanPaddingBottomRight:[8,8]}).addTo(c.marc); // el globo, por debajo de los botones del mapa
+      if(foco===t.nombre){marcador=m;centro=[x.lat,x.lon]}
+    });
+    return {nota:sin?`${sin} ${plural(sin,'operario activo','operarios activos')} sin posición hoy (en el listado).`:'',encuadre:con.map(t=>[t.pos.lat,t.pos.lon]),centro,marcador};
+  }
+  const vistaAhora=()=>{
+    if(!ahora)return null;
+    const l=operariosAhora();
+    return {n:l.length,titulo:'Ahora',filas:()=>l.map(filaAhora),dibujarMapa:mapaAhora,
+      vacio:ahoraEstado==='cargando'?'Buscando operarios con la jornada activa…':ahoraEstado==='error'?'No se ha podido consultar el fichero central.':'Ningún operario tiene la jornada activa.',
+      leyenda:()=>NIVELES.map(([,color,txt])=>{const li=el('li');li.append(crearPin({color},''),txt);return li})};
+  };
+  // Con «Ahora» activo, Actividades e Incidencias se ven sin marcar; al quitarlo vuelven a como estaban
+  function ponerAhora(v){
+    ahora=v;$('filtroAhoraH').setAttribute('aria-pressed',v);
+    $('filtroActH').setAttribute('aria-pressed',!v&&supFiltro.act);$('filtroIncH').setAttribute('aria-pressed',!v&&supFiltro.inc);
+  }
+
+  const LA=crearListado({sfx:'H',especial:()=>vistaAhora(),panel:'panelReg',singular:'registro',unidad:'registro',plural:'registros',masc:true,conVista:true,compacta:true,fila:filaSup,
     datos:()=>[...(supFiltro.act?registros:[]),...(supFiltro.inc?incidencias:[])].filter(pasaFiltros).sort(porHora), clave:claveSup,
     orden:()=>[...Object.keys(ICONOS),...actividades(),...ordenTiposInc().map(t=>'⚠ '+t)], esteTipo:'este tipo',
     vacioHoy:'Hoy aún no hay actividades ni incidencias.', textoNinguna:'Marca al menos un registro.',
@@ -928,7 +1005,7 @@
         const n=new Set(supSel[g.k]||[]);n.has(v)?n.delete(v):n.add(v);
         supSel[g.k]=n.size?n:null;
         // Elegir un tipo de un grupo oculto con su botón (Actividades o Incidencias) lo vuelve a mostrar
-        if(g.chip&&n.has(v)&&!supFiltro[g.chip]){supFiltro[g.chip]=true;$(g.chip==='act'?'filtroActH':'filtroIncH').setAttribute('aria-pressed',true)}
+        if(g.chip&&n.has(v)&&!supFiltro[g.chip]){supFiltro[g.chip]=true;ponerAhora(ahora)}
         cambio();
       }));
       p.appendChild(d);
@@ -951,7 +1028,13 @@
   // El listado del Supervisor no se pliega: el título no responde al toque ni al teclado
   $('detListH').querySelector('summary').addEventListener('click',e=>e.preventDefault());
   // Filtro de tipos: Actividades, Incidencias o ambos (siempre queda al menos uno activo)
+  $('filtroAhoraH').addEventListener('click',()=>{
+    ponerAhora(!ahora);
+    if(!ahora){LA.pintar();return}
+    LA.dias=new Set();LA.marcarDias();ahoraEstado='cargando';LA.pintar();cargarCentral(true); // siempre con lo último que haya en el fichero central
+  });
   [['filtroActH','act'],['filtroIncH','inc']].forEach(([id,k])=>$(id).addEventListener('click',()=>{
+    if(ahora){ponerAhora(false);LA.pintar();return} // salir de «Ahora» no cambia lo que estaba filtrado
     if(supFiltro[k]&&!supFiltro[k==='act'?'inc':'act'])return;
     // Al cambiar el filtro quedan marcados todos los registros que se muestran (si no, el mapa saldría vacío al ver solo un tipo)
     // Al ocultar y volver a mostrar un tipo, sus filas reaparecen plegadas (sin KPIs ni adjuntos desplegados)
@@ -1452,13 +1535,15 @@
     const dFin=new Date(ahora-60000);
     nuevos.push({id:nuevoId(),nombre:yo,actividad:FIN,fechaHora:fechaHora(dFin),iso:dFin.toISOString(),
       lat:FINCA.lat+ZONAS_PRUEBA[FIN][0]+azar()*0.00012,lon:FINCA.lon+ZONAS_PRUEBA[FIN][1]+azar()*0.00015,precision:5+Math.round(Math.random()*7),prueba:true});
-    // Otro empleado (Jesús; Angel si el de este móvil es Jesús) con su propia jornada, para ver varios empleados en el Supervisor
+    // Otro empleado (Jesús; Angel si el de este móvil es Jesús) con su propia jornada, para ver varios empleados en el Supervisor. La suya
+    // sigue abierta, para que «Ahora» tenga a alguien que enseñar
     const otro=yo==='Jesús'?'Angel':'Jesús', zonasOtro=new Map();
-    [[INICIO,4,0.0004,-0.0004],['Riego',3,-0.0006,0.0011],['Recolección',2,-0.0010,-0.0006],[FIN,1,0.0003,0.0002]].forEach(([actividad,k,zLa,zLo])=>{
+    [[INICIO,4,0.0004,-0.0004],['Riego',3,-0.0006,0.0011],['Recolección',1,-0.0010,-0.0006]].forEach(([actividad,k,zLa,zLo])=>{
       const d=new Date(ahora-k*dur*60000), r={id:nuevoId(),nombre:otro,actividad,fechaHora:fechaHora(d),iso:d.toISOString(),
         lat:FINCA.lat+zLa+azar()*0.00012,lon:FINCA.lon+zLo+azar()*0.00015,precision:5+Math.round(Math.random()*7),prueba:true};
       zonasOtro.set(r.id,[zLa,zLo]);nuevos.push(r);
     });
+    moviles.set(otro,{gps:60,envio:0});
     nuevos.sort(porHora);
     // 1) Fuera todo lo de hoy y los datos de prueba anteriores
     const sobra=x=>diaDe(x)===hoyK||x.prueba;
@@ -1897,6 +1982,9 @@
   }
   // Cada envío lleva la empresa y el token personal de este móvil; el fichero central pone el nombre de quien envía
   const enviar=(datos,timeoutMs=45000)=>pedirServicio(acceso,datos,timeoutMs);
+  // Ajustes de este móvil que el Supervisor ve en «Ahora». envio: minutos entre envíos automáticos; 0 = manual, con el botón de la nube
+  // (hoy el único modo que hay)
+  const ajustesMovil=()=>({gps:intervaloSeg,envio:0});
   let sincronizando=false;
   async function sincronizar(){
     if(sincronizando)return;
@@ -1935,7 +2023,7 @@
         const nTanda=t.actividades.length+t.incidencias.length+t.puntos.length;
         if(!nTanda)break;
         aviso('Sincronizando…',`${Math.min(total,enviadas+nTanda)} de ${total} filas`,{ms:50000});
-        const r=await enviar(t,45000);
+        const r=await enviar(Object.assign({ajustes:ajustesMovil()},t),45000);
         // Filas que el fichero central no acepta (mismo ID que una fila de otra persona): se dan por tratadas para no reenviarlas siempre
         ['actividades','incidencias','puntos'].forEach(k=>{rechazadas+=((r[k]||{}).rechazadas||[]).length});
         t.actividades.forEach(f=>{sync.hecho.act[f.ID]=firma(f)});t.incidencias.forEach(f=>{sync.hecho.inc[f.ID]=firma(f)});t.puntos.forEach(f=>{sync.hecho.pts[f.ID]=1});
@@ -1980,7 +2068,7 @@
     return x;
   }
   const centralDias=new Set(); // días ya traídos del fichero central en esta sesión
-  let cargandoCentral=false;
+  let cargandoCentral=false, ahoraPend=false; // ahoraPend: se pulsó «Ahora» con otra consulta en marcha; se repite al acabar
   const rangoDia=k=>{const [y,m,d]=k.split('-').map(Number);return [new Date(y,m-1,d).toISOString(),new Date(y,m-1,d+1).toISOString()]};
   // forzar: el icono Actualizar vuelve a pedir los días elegidos; al elegir días en el calendario solo se piden los que faltan
   async function cargarCentral(forzar){
@@ -1989,8 +2077,9 @@
       return;
     }
     const dias=[...LA.diasEf()].sort().slice(0,MAX_DIAS).filter(k=>forzar||!centralDias.has(k));
-    if(!dias.length||cargandoCentral)return;
-    if(!navigator.onLine){if(forzar)aviso('Sin conexión',null,{err:true});return}
+    if(cargandoCentral){if(ahora&&forzar)ahoraPend=true;return}
+    if(!dias.length)return;
+    if(!navigator.onLine){if(forzar)aviso('Sin conexión',null,{err:true});if(ahora){ahoraEstado='error';LA.pintar()}return}
     cargandoCentral=true;$('btnActualizar').classList.add('girando');
     try{
       const rangos=dias.map(rangoDia), j=await pedirCentral({tipo:'leer',rangos});
@@ -2013,12 +2102,18 @@
       });
       registros=registros.concat(nuevasR).sort(porHora);incidencias=incidencias.concat(nuevasI).sort(porHora);puntos=puntos.concat(nuevosP);
       dias.forEach(k=>centralDias.add(k));
+      if(Array.isArray(j.moviles)){moviles.clear();j.moviles.forEach(m=>moviles.set(m.nombre,m))} // un servicio sin actualizar no los manda
+      if(!ahoraPend)ahoraEstado='ok';
       LA.marcarDias();supAbiertas.clear();
       pintarListado();pintarIncidencias();
     }catch(e){
       if(sinAccesoErr(e.message))marcarSinAcceso(e.message);
+      if(ahora){ahoraEstado='error';LA.pintar()}
       aviso('No se pudo cargar el fichero central',String(e.message||e).replace(/^Failed to fetch$/,'sin conexión con el servicio'),{err:true,ms:6000});
-    }finally{cargandoCentral=false;$('btnActualizar').classList.remove('girando')}
+    }finally{
+      cargandoCentral=false;$('btnActualizar').classList.remove('girando');
+      if(ahoraPend){ahoraPend=false;if(ahora)cargarCentral(true)}
+    }
   }
   // Datos reales: se quitan los de prueba (locales) y se vuelven a pedir al fichero central los días elegidos
   function quitarPrueba(){
@@ -2039,7 +2134,7 @@
   $('btnActPrueba').addEventListener('click',()=>{cerrarElegirDatos();pedirPrueba()});
   $('cfgBtnPrueba').addEventListener('click',()=>{abrir('registro');pedirPrueba()});
   $('cfgBtnQuitarPrueba').addEventListener('click',()=>{quitarPrueba();aviso('Datos de prueba eliminados',null)});
-  LA.alCambiarDias=()=>cargarCentral(false);
+  LA.alCambiarDias=()=>{if(ahora){ponerAhora(false);LA.pintar()}cargarCentral(false)}; // elegir días en el calendario sale de «Ahora»
   // El icono Actualizar de la cabecera y la pestaña Supervisor dependen del ROL que devuelve el fichero central (supervisor o
   // administrador); los operarios solo manejan sus propios datos (Registro e Incidencia) y tienen «Datos de prueba» en Configuración.
   function mostrarActualizar(){
