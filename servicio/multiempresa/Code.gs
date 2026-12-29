@@ -1,7 +1,8 @@
 /**
  * GEA - Servicio multiempresa (proyecto de Apps Script independiente).
  *
- * VERSIÓN: 06/12/2026 — Bloque 2 del rediseño: cada persona tiene su propio token y un rol (operario, supervisor o
+ * VERSIÓN: 29/12/2026 — Ajustes de cada móvil (toma de GPS y envío) para la vista «Ahora» del Supervisor.
+ *          06/12/2026 — Bloque 2 del rediseño: cada persona tiene su propio token y un rol (operario, supervisor o
  *          administrador). Se acabaron las claves compartidas. Auditoría por empresa y límite de intentos fallidos.
  *
  * Un solo código para todas las empresas. Cada petición indica su empresa (`tenant`) y el servicio abre SOLO la Hoja de esa
@@ -18,6 +19,7 @@
  *  - { token, tipo:'yo' }                           → quién soy: nombre, rol y empresa (todos los roles)
  *  - { token, actividades, incidencias, puntos }    → escribir lo suyo (todos los roles). El servidor pone el «Empleado»:
  *                                                     el que mande el móvil se ignora. No se puede sobrescribir una fila ajena.
+ *                                                     Con `ajustes:{gps, envio}` se apuntan los de ese móvil (pestaña «Móviles»)
  *  - { token, tipo:'adjunto', nombre, mime, datos } → adjunto a la carpeta de la empresa (todos los roles)
  *  - { token, tipo:'leer', rangos, empleados }      → leer: supervisor y administrador ven a todos; un operario, solo lo suyo
  *  - { token, tipo:'estado', id, estado, entrada }  → seguimiento de una incidencia (supervisor y administrador)
@@ -51,6 +53,10 @@ const SEG_ULTIMO_USO = 300;                                          // «Últim
 // Auditoría (nunca guarda tokens)
 const PESTANA_AUDITORIA = 'Auditoría';
 const CAB_AUDITORIA = ['Fecha', 'Usuario ID', 'Nombre', 'Rol', 'Acción', 'Resultado', 'Detalle'];
+
+// Ajustes del móvil de cada persona, los que mandó en su último envío (una fila por persona)
+const PESTANA_MOVILES = 'Móviles';
+const CAB_MOVILES = ['Usuario ID', 'Nombre', 'GPS cada (s)', 'Envío cada (min, 0 = manual)', 'Último envío'];
 
 // Límite de intentos fallidos. Apps Script no da la IP de quien llama, así que se cuenta por empresa. Pasado el límite,
 // los intentos con un token que no vale se rechazan sin más durante un rato (y se anota un solo «bloqueo» en la Auditoría).
@@ -364,11 +370,33 @@ function escribir(libro, U, d) {
       if (filas.length) resumen.push(k + ': ' + res[k].nuevas + ' nuevas, ' + res[k].actualizadas + ' actualizadas' +
         (res[k].rechazadas.length ? ', ' + res[k].rechazadas.length + ' rechazadas' : ''));
     });
+    apuntarMovil(libro, U, d.ajustes);
     auditar(libro, U, 'escribir', resumen.some(s => /rechazadas/.test(s)) ? 'parcial' : 'ok', resumen.join(' · ') || 'sin datos');
     return res;
   } finally {
     cerrojo.releaseLock();
   }
+}
+
+// Ajustes del móvil de quien envía. Si falla no se pierde el envío: los registros ya están guardados.
+function apuntarMovil(libro, U, a) {
+  if (!a || typeof a !== 'object') return; // las App anteriores no los mandan
+  const entero = (x, max) => typeof x === 'number' && x >= 0 && x <= max ? Math.round(x) : '';
+  try {
+    const h = libro.getSheetByName(PESTANA_MOVILES) || crearPestana(libro, PESTANA_MOVILES, CAB_MOVILES), n = h.getLastRow();
+    const ids = n > 1 ? h.getRange(2, 1, n - 1, 1).getValues() : [], k = ids.findIndex(f => String(f[0]) === U.id), fila = k < 0 ? n + 1 : k + 2;
+    if (fila > h.getMaxRows()) h.insertRowsAfter(h.getMaxRows(), 20);
+    h.getRange(fila, 1, 1, CAB_MOVILES.length).setValues([[U.id, U.nombre, entero(a.gps, 86400), entero(a.envio, 1440), new Date()]]);
+    h.getRange(fila, CAB_MOVILES.length).setNumberFormat('dd/mm/yyyy hh:mm');
+  } catch (err) { console.warn('No se pudieron apuntar los ajustes del móvil: ' + err.message); }
+}
+
+function leerMoviles(libro, empleados) {
+  const h = libro.getSheetByName(PESTANA_MOVILES);
+  if (!h || h.getLastRow() < 2) return [];
+  return h.getRange(2, 1, h.getLastRow() - 1, CAB_MOVILES.length).getValues()
+    .map(f => ({nombre: texto(f[1]), gps: numero(f[2]), envio: numero(f[3]), ultimo: texto(f[4])}))
+    .filter(m => m.nombre && (!empleados || empleados[m.nombre]));
 }
 
 // Escribe las filas (objetos {cabecera: valor}) en la hoja: actualiza las que ya están por ID y añade las nuevas al final.
@@ -554,7 +582,7 @@ function leer(libro, U, d) {
   const puntos = P.filas.map(f => [texto(f[p('ID actividad')]), Math.round(new Date(texto(f[p('Fecha y hora ISO')])).getTime() / 1000),
     numero(f[p('Latitud')]), numero(f[p('Longitud')]), numero(f[p('Precisión (m)')])]);
   auditar(libro, U, 'leer', 'ok', rangos.map(r => r[0].slice(0, 10)).join(', ') + (empleados ? ' · ' + Object.keys(empleados).join(', ') : ' · todos'));
-  return {ok: true, actividades: actividades, incidencias: incidencias, puntos: puntos, generado: new Date().toISOString()};
+  return {ok: true, actividades: actividades, incidencias: incidencias, puntos: puntos, moviles: leerMoviles(libro, empleados), generado: new Date().toISOString()};
 }
 
 function salida(o) {
